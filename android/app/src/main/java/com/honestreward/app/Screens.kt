@@ -23,6 +23,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -199,6 +200,13 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
             Text(APP_NAME, color = Pal.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
         Box(Modifier.fillMaxWidth().background(Brush.linearGradient(BRAND), RoundedCornerShape(28.dp)).padding(22.dp)) {
+            Canvas(Modifier.matchParentSize()) {
+                drawCircle(Color.White.copy(alpha = 0.07f), 70.dp.toPx(), Offset(size.width, 0f))
+                drawCircle(Color.White.copy(alpha = 0.05f), 50.dp.toPx(), Offset(0f, size.height))
+                sparkle(Offset(size.width * 0.88f, size.height * 0.25f), 14.dp.toPx(), Color.White.copy(alpha = 0.55f))
+                sparkle(Offset(size.width * 0.74f, size.height * 0.72f), 8.dp.toPx(), Color.White.copy(alpha = 0.35f))
+                sparkle(Offset(size.width * 0.93f, size.height * 0.68f), 6.dp.toPx(), Color.White.copy(alpha = 0.3f))
+            }
             Column {
                 Text(tr("رصيد نقاطك", "Your points"), color = Color.White.copy(alpha = 0.85f))
                 Text("${me?.num("balance") ?: "…"}", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
@@ -210,6 +218,52 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
         }
         GradButton(tr("اكسب النقاط", "Earn points"), icon = Icons.Filled.PlayArrow) { goEarn() }
         GradButton(tr("المتجر", "Store"), icon = Icons.Filled.ShoppingCart) { goStore() }
+        HowItWorks()
+        TipsCard()
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable fun StepChip(n: Int, title: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.background(Pal.glass, shape).border(1.dp, Pal.glassBorder, shape).padding(vertical = 14.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(38.dp).background(Brush.linearGradient(BRAND), CircleShape), contentAlignment = Alignment.Center) {
+            Text("$n", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = Pal.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable fun HowItWorks() {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StepChip(1, tr("شاهد إعلاناً", "Watch an ad"), Modifier.weight(1f))
+        StepChip(2, tr("اجمع النقاط", "Collect points"), Modifier.weight(1f))
+        StepChip(3, tr("استبدلها بشحنة", "Redeem for a top-up"), Modifier.weight(1f))
+    }
+}
+
+@Composable fun TipsCard() {
+    val tips = listOf(
+        tr("شاهد الإعلان حتى نهايته لتصلك النقاط.", "Watch the ad until the end to get your points."),
+        tr("لا تضغط على الإعلان، فالمشاهدة وحدها تكفي.", "Do not tap the ad, watching it is enough."),
+        tr("تأكد من صحة ID اللاعب قبل إرسال الطلب.", "Double-check your player ID before ordering."),
+        tr("الطلبات تُنفَّذ يدوياً وقد تستغرق بعض الوقت.", "Orders are fulfilled manually and may take some time."),
+        tr("لا تشارك كلمة مرورك مع أي شخص.", "Never share your password with anyone.")
+    )
+    GlassCard {
+        Text(tr("نصائح لك", "Tips for you"), color = PURPLE, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        Spacer(Modifier.height(8.dp))
+        tips.forEach {
+            Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.padding(top = 6.dp).size(8.dp).background(Brush.linearGradient(BRAND), CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(it, color = Pal.text, fontSize = 14.sp)
+            }
+        }
     }
 }
 
