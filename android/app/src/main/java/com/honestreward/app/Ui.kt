@@ -122,6 +122,8 @@ fun errText(e: Throwable): String {
             "too many attempts, try later" -> tr("محاولات كثيرة، حاول لاحقاً", "Too many attempts, try later")
             "package unavailable" -> tr("هذه الباقة غير متاحة", "This package is unavailable")
             "bad code" -> tr("رمز الإدارة غير صحيح", "Wrong admin code")
+            "wheel not ready" -> tr("العجلة غير جاهزة بعد، عد لاحقاً", "The wheel is not ready yet, come back later")
+            "wheel unavailable" -> tr("العجلة غير متاحة حالياً", "The wheel is unavailable right now")
             "login again" -> tr("انتهت المهلة، سجّل الدخول من جديد", "Timed out, please log in again")
             else -> e.message ?: "error"
         }

@@ -1,8 +1,27 @@
 package com.honestreward.app
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -25,13 +44,13 @@ import androidx.compose.ui.unit.dp
 
 /** Translucent "watercolor" geometric shapes (circles, rounded squares, triangles) behind every screen. */
 @Composable fun GeoBackground() {
-    if (Pal.dark) {
+    if (Pal.dark && Pal.themeId == "ghanima") {
         Image(painterResource(R.drawable.ghanima_bg), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     } else {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val a = 0.12f
+            val a = if (Pal.dark) 0.16f else 0.12f
             drawCircle(PURPLE.copy(alpha = a), 130.dp.toPx(), Offset(w * 0.92f, h * 0.10f))
             drawCircle(CYAN.copy(alpha = a), 80.dp.toPx(), Offset(w * 0.05f, h * 0.28f))
             drawCircle(MAROON.copy(alpha = a), 110.dp.toPx(), Offset(w * 0.10f, h * 0.92f))
@@ -142,6 +161,91 @@ internal fun DrawScope.sparkle(c: Offset, r: Float, color: Color) {
                 rr(MAROON, 0.465f, 0.42f, 0.07f, 0.30f, 0.01f)
                 rr(MAROON, 0.35f, 0.535f, 0.30f, 0.07f, 0.01f)
             }
+        }
+    }
+}
+
+/** Branded loading indicator: a pulsing gift with a comet of sparkles circling it (replaces the plain round spinner). */
+@Composable fun GhanimaLoader(s: Dp = 120.dp) {
+    val inf = rememberInfiniteTransition(label = "loader")
+    val t by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "t")
+    val pulse by inf.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    Box(Modifier.size(s), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val r = size.minDimension * 0.43f
+            drawCircle(Brush.radialGradient(listOf(CYAN.copy(alpha = 0.30f), PURPLE.copy(alpha = 0.12f), Color.Transparent), c, r * 1.1f), r * 1.1f, c)
+            drawCircle(Color.White.copy(alpha = 0.10f), r, c, style = Stroke(1.5.dp.toPx()))
+            for (i in 0 until 10) {
+                val a = t * 2f * PI.toFloat() - i * 0.30f
+                val fade = 1f - i / 10f
+                sparkle(Offset(c.x + cos(a) * r, c.y + sin(a) * r), (11f - i * 0.9f).coerceAtLeast(2f).dp.toPx(), (if (i == 0) Color.White else CYAN).copy(alpha = fade))
+            }
+        }
+        GiftLogo(s * 0.46f, Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse })
+    }
+}
+
+/** Falling confetti, runs once when it enters the composition. */
+@Composable fun Confetti(modifier: Modifier = Modifier) {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(2800, easing = LinearEasing)) }
+    val cols = listOf(CYAN, Color(0xFFFFD166), Color.White, MAROON, PURPLE, Color(0xFF34D399))
+    Canvas(modifier.fillMaxSize()) {
+        for (i in 0 until 48) {
+            val sx = ((i * 7919) % 1000) / 1000f
+            val sy = ((i * 104729) % 1000) / 1000f
+            val x = size.width * sx + sin(t.value * 7f + i) * 16.dp.toPx()
+            val y = -24.dp.toPx() + (size.height + 48.dp.toPx()) * (t.value * (0.55f + 0.45f * sy))
+            val alpha = (1f - t.value * 0.7f).coerceIn(0f, 1f)
+            rotate(t.value * 720f + i * 40f, Offset(x, y)) {
+                drawRoundRect(cols[i % cols.size].copy(alpha = alpha), Offset(x, y), Size(8.dp.toPx(), 13.dp.toPx()), CornerRadius(2.dp.toPx()))
+            }
+        }
+    }
+}
+
+/** The lucky wheel: 8 sectors that all show "?" (the prizes are decided by the server and never shown). */
+@Composable fun WheelDisc(rotation: Float, modifier: Modifier = Modifier) {
+    val cols = listOf(PURPLE, BLUE, MAROON, CYAN)
+    Canvas(modifier) {
+        val c = center
+        val r = size.minDimension / 2f
+        val paint = android.graphics.Paint().apply {
+            isAntiAlias = true; color = android.graphics.Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER
+            textSize = r * 0.22f; isFakeBoldText = true
+        }
+        rotate(rotation, c) {
+            drawCircle(Color.Black.copy(alpha = 0.25f), r, c)
+            for (i in 0 until 8) {
+                val start = -90f + i * 45f
+                drawArc(cols[i % 4], start, 45f, true, Offset(c.x - r * 0.93f, c.y - r * 0.93f), Size(r * 1.86f, r * 1.86f))
+                drawArc(Color.White.copy(alpha = 0.35f), start, 45f, true, Offset(c.x - r * 0.93f, c.y - r * 0.93f), Size(r * 1.86f, r * 1.86f), style = Stroke(2.dp.toPx()))
+                rotate(start + 22.5f + 90f, c) {
+                    drawContext.canvas.nativeCanvas.drawText("?", c.x, c.y - r * 0.62f + paint.textSize * 0.35f, paint)
+                    sparkle(Offset(c.x, c.y - r * 0.82f), r * 0.045f, Color.White.copy(alpha = 0.85f))
+                }
+            }
+            drawCircle(Color.White, r * 0.95f, c, style = Stroke(r * 0.045f))
+            for (i in 0 until 16) {
+                val a = i * (2f * PI.toFloat() / 16f)
+                drawCircle(if (i % 2 == 0) Color(0xFFFFD166) else Color.White, r * 0.022f, Offset(c.x + cos(a) * r * 0.95f, c.y + sin(a) * r * 0.95f))
+            }
+            drawCircle(Pal.dialog, r * 0.16f, c)
+            drawCircle(Color.White, r * 0.16f, c, style = Stroke(r * 0.03f))
+            sparkle(c, r * 0.09f, Color(0xFFFFD166))
+        }
+    }
+}
+
+/** Wheel with a fixed pointer at the top. */
+@Composable fun WheelWithPointer(rotation: Float, s: Dp) {
+    Box(Modifier.size(s), contentAlignment = Alignment.TopCenter) {
+        WheelDisc(rotation, Modifier.fillMaxSize().padding(top = 14.dp))
+        Canvas(Modifier.size(34.dp)) {
+            val p = Path().apply { moveTo(size.width * 0.5f, size.height); lineTo(size.width * 0.12f, size.height * 0.05f); lineTo(size.width * 0.88f, size.height * 0.05f); close() }
+            drawPath(p, Color(0xFFFFD166))
+            drawPath(p, Color.White, style = Stroke(2.dp.toPx()))
         }
     }
 }

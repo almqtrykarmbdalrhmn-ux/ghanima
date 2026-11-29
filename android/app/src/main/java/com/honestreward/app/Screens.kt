@@ -24,6 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -158,6 +159,7 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
                     } finally { busy = false }
                 }
             }
+            if (busy) { Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GhanimaLoader(84.dp) } }
             if (reg) TextButton({ terms = true }) { Text(tr("بإنشاء الحساب توافق على الشروط والقواعد", "By signing up you accept the terms and rules"), fontSize = 12.sp) }
             TextButton({ reg = !reg }) { Text(if (reg) tr("لدي حساب بالفعل", "I already have an account") else tr("إنشاء حساب جديد", "Create a new account")) }
         }
@@ -193,7 +195,7 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
     }
 }
 
-@Composable fun Home(me: JSONObject?, goEarn: () -> Unit, goStore: () -> Unit) {
+@Composable fun Home(me: JSONObject?, goEarn: () -> Unit, goStore: () -> Unit, goWheel: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GiftLogo(46.dp); Spacer(Modifier.width(10.dp))
@@ -211,6 +213,7 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
                 Text(tr("رصيد نقاطك", "Your points"), color = Color.White.copy(alpha = 0.85f))
                 Text("${me?.num("balance") ?: "…"}", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text("${tr("المستوى", "Level")}: ${levelName(me?.num("earned") ?: 0L)}", color = Color(0xFFFFE9A6), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text("${tr("المكتسب", "Earned")}: ${me?.num("earned") ?: 0}", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                     Text("${tr("المستبدل", "Redeemed")}: ${me?.num("redeemed") ?: 0}", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
@@ -218,9 +221,136 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
         }
         GradButton(tr("اكسب النقاط", "Earn points"), icon = Icons.Filled.PlayArrow) { goEarn() }
         GradButton(tr("المتجر", "Store"), icon = Icons.Filled.ShoppingCart) { goStore() }
+        WheelCard(goWheel)
+        GoalCard(me?.num("balance") ?: 0L)
         HowItWorks()
         TipsCard()
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+fun levelName(earned: Long): String = when {
+    earned >= 50000L -> tr("ماسي", "Diamond")
+    earned >= 10000L -> tr("ذهبي", "Gold")
+    earned >= 2000L -> tr("فضي", "Silver")
+    else -> tr("برونزي", "Bronze")
+}
+
+fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
+
+/** Home card that opens the daily wheel; shows "ready" or the server-side countdown. */
+@Composable fun WheelCard(go: () -> Unit) {
+    var wait by remember { mutableStateOf(-1) }
+    var key by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { try { wait = Api.obj("GET", "/wheel/status").optInt("wait"); key++ } catch (e: Exception) { } }
+    LaunchedEffect(key) { var w = wait; while (w > 0) { delay(1000); w -= 1; wait = w } }
+    val inf = rememberInfiniteTransition(label = "wheelcard")
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin")
+    val ready = wait == 0
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Pal.glass, shape)
+            .border(if (ready) 2.dp else 1.dp, if (ready) Color(0xFFFFD166) else Pal.glassBorder, shape)
+            .clickable(onClick = go).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WheelDisc(if (ready) spin else 0f, Modifier.size(64.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr("عجلة الحظ اليومية", "Daily lucky wheel"), color = Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            Text(
+                when {
+                    wait < 0 -> tr("جارٍ التحميل…", "Loading…")
+                    ready -> tr("جاهزة! دوّرها الآن واربح مفاجأة", "Ready! Spin now for a surprise")
+                    else -> tr("تتوفر بعد ", "Available in ") + fmtWait(wait)
+                },
+                color = if (ready) Color(0xFFFFD166) else Pal.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+/** Progress toward the cheapest package, so the user always sees how close the next reward is. */
+@Composable fun GoalCard(balance: Long) {
+    var cheapest by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        try { cheapest = Api.arr("GET", "/packages").list().filter { it.optBoolean("active", true) }.minOfOrNull { it.num("price_points") } ?: 0L } catch (e: Exception) { }
+    }
+    if (cheapest > 0L) {
+        val p = (balance.toFloat() / cheapest.toFloat()).coerceIn(0f, 1f)
+        GlassCard {
+            Text(tr("هدفك القادم", "Your next goal"), color = PURPLE, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)), color = PURPLE, trackColor = PURPLE.copy(alpha = 0.18f))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (balance >= cheapest) tr("يمكنك الآن طلب أول شحنة من المتجر!", "You can order your first top-up from the store now!")
+                else tr("باقي ", "Only ") + (cheapest - balance) + tr(" نقطة لأقرب شحنة", " points left for the nearest top-up"),
+                color = Pal.text, fontSize = 14.sp
+            )
+        }
+    }
+}
+
+/** Daily wheel screen. Prize and 24h cooldown are decided by the server; the phone clock is not used. */
+@Composable fun WheelScreen(refresh: suspend () -> Unit, back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val rot = remember { Animatable(0f) }
+    var wait by remember { mutableStateOf(-1) }
+    var key by remember { mutableStateOf(0) }
+    var spinning by remember { mutableStateOf(false) }
+    var prize by remember { mutableStateOf<Int?>(null) }
+    var celebrate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { try { wait = Api.obj("GET", "/wheel/status").optInt("wait"); key++ } catch (e: Exception) { Toast.err(errText(e)); wait = 0 } }
+    LaunchedEffect(key) { var w = wait; while (w > 0) { delay(1000); w -= 1; wait = w } }
+    fun spin() {
+        if (spinning || wait != 0) return
+        scope.launch {
+            spinning = true; prize = null; celebrate = false
+            try {
+                val r = Api.obj("POST", "/wheel/spin", JSONObject())
+                val p = r.optInt("prize")
+                val seg = (0 until 8).random()
+                val base = (rot.value / 360f).toInt() * 360f
+                val target = base + 360f * 6f + ((360f - (seg * 45f + 22.5f)) % 360f) + (-12..12).random().toFloat()
+                rot.animateTo(target, tween(5200, easing = FastOutSlowInEasing))
+                prize = p; celebrate = p > 0
+                wait = r.optInt("wait", 86400); key++
+                refresh()
+            } catch (e: Exception) {
+                Toast.err(errText(e))
+                if ((e as? ApiError)?.message == "wheel not ready") { try { wait = Api.obj("GET", "/wheel/status").optInt("wait"); key++ } catch (x: Exception) { } }
+            } finally { spinning = false }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Pal.text) }
+                Text(tr("عجلة الحظ اليومية", "Daily lucky wheel"), color = Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+            }
+            Text(tr("دوّر العجلة مرة كل 24 ساعة، والجائزة مفاجأة!", "Spin once every 24 hours, the prize is a surprise!"), color = Pal.soft, fontSize = 14.sp, textAlign = TextAlign.Center)
+            WheelWithPointer(rot.value, 310.dp)
+            val pz = prize
+            if (pz != null) {
+                GlassCard {
+                    Text(
+                        if (pz > 0) tr("مبروك! ربحت $pz نقاط", "Congratulations! You won $pz points") else tr("حظ أوفر، حاول غداً", "Better luck next time, try again tomorrow"),
+                        color = if (pz > 0) Color(0xFFFFD166) else Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            when {
+                wait < 0 -> GhanimaLoader(72.dp)
+                wait == 0 -> GradButton(tr("دوّر العجلة", "Spin the wheel"), enabled = !spinning) { spin() }
+                else -> {
+                    GradButton(tr("تتوفر بعد ", "Available in ") + fmtWait(wait), enabled = false) { }
+                    Text(tr("يُحسب الوقت من الخادم، فتغيير تاريخ الجهاز لا يفيد", "The time is counted by the server, changing your phone date does not help"), color = Pal.soft, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (celebrate) Confetti()
     }
 }
 
@@ -271,7 +401,7 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
     Box(Modifier.fillMaxSize().background(Pal.bgTop.copy(alpha = 0.97f)).clickable { }, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center) {
-                if (progress <= 0f) CircularProgressIndicator(modifier = Modifier.size(240.dp), strokeWidth = 16.dp, color = PURPLE)
+                if (progress <= 0f) GhanimaLoader(220.dp)
                 else CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(240.dp), strokeWidth = 16.dp, color = PURPLE, trackColor = PURPLE.copy(alpha = 0.15f))
                 if (progress > 0f) Text("${(progress * 100).toInt()}%", color = Pal.text, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -455,6 +585,23 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
                         Api.call("POST", "/me/password", JSONObject().put("current", cur).put("password", n1))
                         cur = ""; n1 = ""; n2 = ""; Toast.ok(tr("تم تغيير كلمة المرور", "Password changed"))
                     } catch (e: Exception) { Toast.err(errText(e)) } finally { busy = false }
+                }
+            }
+        }
+        GlassCard {
+            SectionTitle(tr("الألوان", "Colors"))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                THEMES.forEach { t ->
+                    val on = Pal.themeId == t.id
+                    Column(Modifier.clickable { Pal.setTheme(ctx, t.id) }.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(54.dp).background(Brush.linearGradient(listOf(t.maroon, t.purple, t.blue)), CircleShape)
+                                .border(if (on) 3.dp else 1.dp, if (on) Pal.text else Pal.glassBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { if (on) Text("\u2713", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp) }
+                        Spacer(Modifier.height(4.dp))
+                        Text(tr(t.ar, t.en), color = if (on) Pal.text else Pal.soft, fontSize = 11.sp, maxLines = 1)
+                    }
                 }
             }
         }

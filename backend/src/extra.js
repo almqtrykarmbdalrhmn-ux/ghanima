@@ -57,6 +57,29 @@ export default async function extra({ app, db, auth, tx, audit, err, wrap, bcryp
       await c.query(`INSERT INTO ledger(user_id,kind,amount,ref) VALUES($1,'ad_reward',10,$2)`, [user_id, 'ad:' + transaction_id]); // UNIQUE ref blocks duplicates
     }).catch(e => { throw e.code === '23505' ? err(409, 'duplicate') : e; });
     s.sendStatus(200); }));
+  // ---- Daily lucky wheel. The server alone picks the prize and enforces the 24h cooldown (the phone's clock is never used). ----
+  let wheelOk = false;
+  try {
+    await db.query(`ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check`);
+    await db.query(`ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('ad_reward','reserve','release','admin_adjust','wheel'))`);
+    await db.query(`CREATE TABLE IF NOT EXISTS wheel_spins(id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, prize int NOT NULL, spun_at timestamptz NOT NULL DEFAULT now())`);
+    await db.query(`CREATE INDEX IF NOT EXISTS wheel_spins_user ON wheel_spins(user_id, spun_at DESC)`);
+    wheelOk = true;
+  } catch (e) { console.error('wheel setup failed (wheel disabled):', e.message); }
+  const wheelWait = async (c, uid) => (await c.query(`SELECT COALESCE(GREATEST(0, CEIL(EXTRACT(EPOCH FROM (max(spun_at) + interval '24 hours' - now())))), 0)::int AS w FROM wheel_spins WHERE user_id=$1`, [uid])).rows[0].w;
+  const WHEEL_PRIZES = [[0, 26], [1, 30], [2, 22], [3, 12], [4, 6], [5, 4]]; // [points, weight out of 100]; the maximum prize is 5 points
+  const pickPrize = () => { let r = crypto.randomInt(100); for (const [p, w] of WHEEL_PRIZES) { if (r < w) return p; r -= w; } return 0; };
+  app.get('/wheel/status', auth(), wrap(async (q, s) => { if (!wheelOk) throw err(503, 'wheel unavailable'); const w = await wheelWait(db, q.user.id); s.json({ ready: w === 0, wait: w }); }));
+  app.post('/wheel/spin', auth(), wrap(async (q, s) => {
+    if (!wheelOk) throw err(503, 'wheel unavailable');
+    const prize = await tx(async c => {
+      await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [q.user.id]); // serialises double taps
+      if (await wheelWait(c, q.user.id) > 0) throw err(429, 'wheel not ready');
+      const p = pickPrize();
+      const sp = (await c.query('INSERT INTO wheel_spins(user_id,prize) VALUES($1,$2) RETURNING id', [q.user.id, p])).rows[0];
+      if (p > 0) await c.query(`INSERT INTO ledger(user_id,kind,amount,ref) VALUES($1,'wheel',$2,$3)`, [q.user.id, p, 'wheel:' + sp.id]);
+      return p; });
+    s.json({ prize, wait: 86400 }); }));
   const A = auth('admin');
   app.get('/admin/stats', A, wrap(async (q, s) => s.json((await db.query(`SELECT
     (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE kind='ad_reward') issued,

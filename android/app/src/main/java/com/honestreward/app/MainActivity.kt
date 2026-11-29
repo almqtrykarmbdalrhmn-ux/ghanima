@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableStateOf(0) }
     var showEarn by remember { mutableStateOf(false) }
     var showTerms by remember { mutableStateOf(false) }
+    var showWheel by remember { mutableStateOf(false) }
     var me by remember { mutableStateOf<JSONObject?>(null) }
     val refresh: suspend () -> Unit = {
         try { me = Api.obj("GET", "/me") }
@@ -90,10 +91,10 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(Unit) { refresh() }
     val uid = me?.optString("id") ?: ""
     LaunchedEffect(uid) { if (uid.isNotBlank()) while (true) { pollNotifications(ctx, uid); delay(60000) } }
-    BackHandler(enabled = showEarn || showTerms) { showEarn = false; showTerms = false }
+    BackHandler(enabled = showEarn || showTerms || showWheel) { showEarn = false; showTerms = false; showWheel = false }
     val m = me
     if (m == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PURPLE) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { GhanimaLoader(120.dp) }
     } else if (m.optString("role") == "admin") {
         Admin(logout)
     } else {
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
             NavigationBar(containerColor = Pal.glass) {
                 labels.forEachIndexed { i, l ->
                     NavigationBarItem(
-                        selected = tab == i && !showEarn && !showTerms, onClick = { tab = i; showEarn = false; showTerms = false },
+                        selected = tab == i && !showEarn && !showTerms && !showWheel, onClick = { tab = i; showEarn = false; showTerms = false; showWheel = false },
                         icon = {
                             Icon(when (i) { 0 -> Icons.Filled.Home; 1 -> Icons.Filled.ShoppingCart; 2 -> Icons.AutoMirrored.Filled.List; else -> Icons.Filled.Person }, null)
                         },
@@ -115,8 +116,9 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.padding(pad).padding(14.dp)) {
                 when {
                     showTerms -> TermsScreen { showTerms = false }
+                    showWheel -> WheelScreen(refresh) { showWheel = false }
                     showEarn -> Earn(m, refresh) { showEarn = false }
-                    tab == 0 -> Home(m, { showEarn = true }, { tab = 1 })
+                    tab == 0 -> Home(m, { showEarn = true }, { tab = 1 }, { showWheel = true })
                     tab == 1 -> Store(refresh) { tab = 2 }
                     tab == 2 -> Orders()
                     else -> Profile(m, logout) { showTerms = true }
