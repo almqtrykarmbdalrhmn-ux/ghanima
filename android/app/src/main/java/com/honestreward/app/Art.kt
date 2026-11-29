@@ -22,6 +22,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -79,7 +80,7 @@ internal fun DrawScope.sparkle(c: Offset, r: Float, color: Color) {
 
 /** App logo: white gift box with an electric-blue ribbon and cyan sparkles on the maroon-purple-blue gradient. */
 @Composable fun GiftLogo(s: Dp, modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.ghanima_logo), contentDescription = null, modifier = modifier.size(s))
+    Image(painterResource(R.drawable.ghanima_logo), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.size(s).clip(CircleShape))
 }
 
 /** Original illustrations for the store cards (no official game logos, no currency symbols). */
@@ -169,11 +170,11 @@ internal fun DrawScope.sparkle(c: Offset, r: Float, color: Color) {
 @Composable fun GhanimaLoader(s: Dp = 120.dp) {
     val inf = rememberInfiniteTransition(label = "loader")
     val t by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "t")
-    val pulse by inf.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val pulse by inf.animateFloat(0.95f, 1.04f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     Box(Modifier.size(s), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            val r = size.minDimension * 0.43f
+            val r = size.minDimension * 0.45f
             drawCircle(Brush.radialGradient(listOf(CYAN.copy(alpha = 0.30f), PURPLE.copy(alpha = 0.12f), Color.Transparent), c, r * 1.1f), r * 1.1f, c)
             drawCircle(Color.White.copy(alpha = 0.10f), r, c, style = Stroke(1.5.dp.toPx()))
             for (i in 0 until 10) {
@@ -182,7 +183,7 @@ internal fun DrawScope.sparkle(c: Offset, r: Float, color: Color) {
                 sparkle(Offset(c.x + cos(a) * r, c.y + sin(a) * r), (11f - i * 0.9f).coerceAtLeast(2f).dp.toPx(), (if (i == 0) Color.White else CYAN).copy(alpha = fade))
             }
         }
-        GiftLogo(s * 0.46f, Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse })
+        GiftLogo(s * 0.72f, Modifier.graphicsLayer { scaleX = pulse; scaleY = pulse })
     }
 }
 
