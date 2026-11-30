@@ -1,6 +1,6 @@
 import crypto from 'crypto'; import { verifySsv } from './ssv.js'; import nodemailer from 'nodemailer'; import express from 'express'; import path from 'path'; import { fileURLToPath } from 'url';
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
-export default async function extra({ app, db, auth, tx, audit, err, wrap, bcrypt, token, limit }) {
+export default async function extra({ app, db, auth, tx, audit, err, wrap, bcrypt, token, limit, deleted }) {
   const { SMTP_URL, MAIL_FROM, PUBLIC_URL, FCM_SERVICE_ACCOUNT_JSON } = process.env;
   const mailer = SMTP_URL ? nodemailer.createTransport(SMTP_URL) : null;
   const mail = async (to, subject, text) => { if (!mailer || !MAIL_FROM || !PUBLIC_URL) throw err(503, 'email not configured'); await mailer.sendMail({ from: MAIL_FROM, to, subject, text }); };
@@ -48,6 +48,7 @@ export default async function extra({ app, db, auth, tx, audit, err, wrap, bcryp
     const { user_id, transaction_id, ad_unit } = q.query;
     if (!adUnits().includes(String(ad_unit))) { console.warn('ssv ack without credit (other ad unit, e.g. AdMob test ping):', ad_unit); return s.sendStatus(200); } // validly signed by Google, but not our unit: acknowledge, never credit
     if (!/^[0-9a-f-]{36}$/.test(user_id || '') || !/^[0-9a-f]{8,64}$/.test(transaction_id || '')) throw err(400, 'bad params');
+    if (deleted.has(user_id)) { console.warn('ssv ack without credit (deleted account)'); return s.sendStatus(200); }
     const lastAgo = (await db.query(`SELECT EXTRACT(EPOCH FROM (now()-max(created_at))) AS ago FROM ledger WHERE user_id=$1 AND kind='ad_reward'`, [user_id])).rows[0].ago;
     if (lastAgo != null && +lastAgo < (+(await cfg(db)).ad_interval_seconds || 0)) { console.warn('ssv: too soon after the previous ad, no credit'); return s.sendStatus(200); }
     await tx(async c => { if ((await cfg(c)).ads_enabled !== 'true') throw err(503, 'ads disabled');

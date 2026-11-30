@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     var showEarn by remember { mutableStateOf(false) }
     var showTerms by remember { mutableStateOf(false) }
     var showWheel by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var me by remember { mutableStateOf<JSONObject?>(null) }
     val refresh: suspend () -> Unit = {
         try { me = Api.obj("GET", "/me") }
@@ -91,7 +92,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(Unit) { refresh() }
     val uid = me?.optString("id") ?: ""
     LaunchedEffect(uid) { if (uid.isNotBlank()) while (true) { pollNotifications(ctx, uid); delay(60000) } }
-    BackHandler(enabled = showEarn || showTerms || showWheel) { showEarn = false; showTerms = false; showWheel = false }
+    BackHandler(enabled = showEarn || showTerms || showWheel || showHistory) { showEarn = false; showTerms = false; showWheel = false; showHistory = false }
     val m = me
     if (m == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { GhanimaLoader(120.dp) }
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
             NavigationBar(containerColor = Pal.glass) {
                 labels.forEachIndexed { i, l ->
                     NavigationBarItem(
-                        selected = tab == i && !showEarn && !showTerms && !showWheel, onClick = { tab = i; showEarn = false; showTerms = false; showWheel = false },
+                        selected = tab == i && !showEarn && !showTerms && !showWheel && !showHistory, onClick = { tab = i; showEarn = false; showTerms = false; showWheel = false; showHistory = false },
                         icon = {
                             Icon(when (i) { 0 -> Icons.Filled.Home; 1 -> Icons.Filled.ShoppingCart; 2 -> Icons.AutoMirrored.Filled.List; else -> Icons.Filled.Person }, null)
                         },
@@ -116,12 +117,13 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.padding(pad).padding(14.dp)) {
                 when {
                     showTerms -> TermsScreen { showTerms = false }
+                    showHistory -> HistoryScreen { showHistory = false }
                     showWheel -> WheelScreen(refresh) { showWheel = false }
                     showEarn -> Earn(m, refresh) { showEarn = false }
                     tab == 0 -> Home(m, { showEarn = true }, { tab = 1 }, { showWheel = true })
                     tab == 1 -> Store(refresh) { tab = 2 }
                     tab == 2 -> Orders()
-                    else -> Profile(m, logout) { showTerms = true }
+                    else -> Profile(m, logout, { showTerms = true }, { showHistory = true })
                 }
             }
         }

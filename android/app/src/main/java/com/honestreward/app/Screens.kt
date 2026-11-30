@@ -121,10 +121,13 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
     var em by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var terms by remember { mutableStateOf(false) }
+    var rec by remember { mutableStateOf(false) }
     if (terms) { TermsScreen { terms = false }; return }
+    if (rec) { Recover { rec = false }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         GiftLogo(96.dp)
         Text(APP_NAME, color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
@@ -134,6 +137,11 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(em, { em = it }, label = { Text(tr("البريد الإلكتروني", "Email")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+            if (reg) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(phone, { phone = it }, label = { Text(tr("رقم الهاتف", "Phone number")) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(pw, { pw = it }, label = { Text(tr("كلمة المرور", "Password")) }, singleLine = true,
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
@@ -147,9 +155,12 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
             GradButton(if (reg) tr("إنشاء حساب", "Create account") else tr("دخول", "Log in"), enabled = !busy) {
                 scope.launch {
                     if (reg && pw != pw2) { Toast.err(tr("كلمتا المرور غير متطابقتين", "Passwords do not match")); return@launch }
+                    if (reg && phone.count { it.isDigit() } < 8) { Toast.err(tr("رقم هاتف غير صالح", "Invalid phone number")); return@launch }
                     busy = true
                     try {
-                        val r = Api.obj("POST", if (reg) "/auth/register" else "/auth/login", JSONObject().put("email", em.trim()).put("password", pw))
+                        val body = JSONObject().put("email", em.trim()).put("password", pw).put("device_id", deviceId(ctx))
+                        if (reg) body.put("phone", phone.trim())
+                        val r = Api.obj("POST", if (reg) "/auth/register" else "/auth/login", body)
                         if (r.has("step")) onAdmin(r.getString("pre")) else { Session.save(ctx, r.getString("token")); onOk() }
                     } catch (e: Exception) {
                         val m = (e as? ApiError)?.message
@@ -161,7 +172,86 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
             }
             if (busy) { Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GhanimaLoader(84.dp) } }
             if (reg) TextButton({ terms = true }) { Text(tr("بإنشاء الحساب توافق على الشروط والقواعد", "By signing up you accept the terms and rules"), fontSize = 12.sp) }
+            if (!reg) TextButton({ rec = true }) { Text(tr("نسيت كلمة المرور؟", "Forgot your password?")) }
             TextButton({ reg = !reg }) { Text(if (reg) tr("لدي حساب بالفعل", "I already have an account") else tr("إنشاء حساب جديد", "Create a new account")) }
+        }
+    }
+}
+
+@Composable fun Recover(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var em by remember { mutableStateOf("") }
+    var ph by remember { mutableStateOf("") }
+    var p1 by remember { mutableStateOf("") }
+    var p2 by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        GiftLogo(80.dp)
+        Spacer(Modifier.height(12.dp))
+        GlassCard {
+            Text(tr("استعادة كلمة المرور", "Recover your password"), color = Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(tr("أدخل بريدك الإلكتروني ورقم هاتفك المسجلين في حسابك، ثم كلمة مرور جديدة.", "Enter the email and phone number of your account, then a new password."), color = Pal.soft, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(em, { em = it }, label = { Text(tr("البريد الإلكتروني", "Email")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(ph, { ph = it }, label = { Text(tr("رقم الهاتف", "Phone number")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(p1, { p1 = it }, label = { Text(tr("كلمة المرور الجديدة", "New password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(p2, { p2 = it }, label = { Text(tr("تأكيد كلمة المرور", "Confirm password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            GradButton(tr("تعيين كلمة المرور", "Set new password"), enabled = !busy) {
+                scope.launch {
+                    if (p1 != p2) { Toast.err(tr("كلمتا المرور غير متطابقتين", "Passwords do not match")); return@launch }
+                    busy = true
+                    try {
+                        Api.call("POST", "/auth/recover", JSONObject().put("email", em.trim()).put("phone", ph.trim()).put("password", p1))
+                        Toast.ok(tr("تم تغيير كلمة المرور، سجّل الدخول الآن", "Password changed, log in now")); back()
+                    } catch (e: Exception) { Toast.err(errText(e)) } finally { busy = false }
+                }
+            }
+            if (busy) { Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GhanimaLoader(72.dp) } }
+            TextButton(back) { Text(tr("رجوع", "Back")) }
+        }
+    }
+}
+
+/** Points history: every credit and debit from the server's append-only ledger. */
+@Composable fun HistoryScreen(back: () -> Unit) {
+    var rows by remember { mutableStateOf<List<JSONObject>?>(null) }
+    LaunchedEffect(Unit) { try { rows = Api.arr("GET", "/me/ledger").list() } catch (e: Exception) { Toast.err(errText(e)); rows = emptyList() } }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Pal.text) }
+            Text(tr("سجل النقاط", "Points history"), color = Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+        }
+        val r = rows
+        when {
+            r == null -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) { GhanimaLoader(96.dp) }
+            r.isEmpty() -> Text(tr("لا توجد حركات بعد", "No activity yet"), color = Pal.soft, modifier = Modifier.padding(16.dp))
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(r) { x -> HistoryRow(x) } }
+        }
+    }
+}
+
+@Composable fun HistoryRow(x: JSONObject) {
+    val amount = x.num("amount")
+    val label = when (x.optString("kind")) {
+        "ad_reward" -> tr("مكافأة إعلان", "Ad reward")
+        "wheel" -> tr("عجلة الحظ", "Lucky wheel")
+        "reserve" -> tr("حجز نقاط لطلب", "Points reserved for an order")
+        "release" -> tr("إرجاع نقاط", "Points returned")
+        "admin_adjust" -> tr("تعديل من الإدارة", "Adjustment by admin")
+        else -> x.optString("kind")
+    }
+    GlassCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = Pal.text, fontWeight = FontWeight.Bold)
+                Text(x.optString("created_at").take(16).replace('T', ' '), color = Pal.soft, fontSize = 12.sp)
+            }
+            Text(if (amount > 0) "+$amount" else "$amount", color = if (amount > 0) Color(0xFF34D399) else Color(0xFFFF5C70), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
         }
     }
 }
@@ -506,10 +596,12 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
         SegTabs(listOf(tr("شدات ببجي", "PUBG UC"), tr("جواهر فري فاير", "Free Fire Diamonds")), tab) { tab = it }
         LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(shown) { p ->
-                val idx = shown.indexOf(p)
                 GlassCard {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ProductArt(idx + (if (tab == 0) 0 else 3), 88.dp)
+                        Image(
+                            painterResource(if (tab == 0) R.drawable.store_pubg else R.drawable.store_freefire), contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.size(116.dp).clip(RoundedCornerShape(22.dp))
+                        )
                         Spacer(Modifier.height(8.dp))
                         Text("${p.optInt("amount")} $unit", color = Pal.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                         Text("${p.optString("price_points")} ${tr("نقطة", "pts")}", color = PURPLE, fontWeight = FontWeight.Bold)
@@ -559,7 +651,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
     }
 }
 
-@Composable fun Profile(me: JSONObject?, logout: () -> Unit, openTerms: () -> Unit) {
+@Composable fun Profile(me: JSONObject?, logout: () -> Unit, openTerms: () -> Unit, openHistory: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var cur by remember { mutableStateOf("") }
@@ -571,6 +663,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
             Text(tr("البريد الإلكتروني", "Email"), color = Pal.soft, fontSize = 12.sp)
             Text(me?.optString("email") ?: "", color = Pal.text, fontWeight = FontWeight.Bold)
         }
+        PhoneCard(me)
         GlassCard {
             SectionTitle(tr("تغيير كلمة المرور", "Change password"))
             OutlinedTextField(cur, { cur = it }, label = { Text(tr("كلمة المرور الحالية", "Current password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -614,13 +707,80 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
         GradButton(tr("تواصل مع الدعم", "Contact support"), icon = Icons.Filled.Email) {
             ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")))
         }
+        OutlinedButton(openHistory, Modifier.fillMaxWidth()) { Text(tr("سجل النقاط", "Points history")) }
         OutlinedButton(openTerms, Modifier.fillMaxWidth()) { Text(tr("الشروط والقواعد", "Terms and rules")) }
         OutlinedButton({
             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://almqtrykarmbdalrhmn-ux.github.io/ghanima/privacy.html"))) }
             catch (e: Exception) { Toast.err(tr("تعذر فتح الرابط", "Could not open the link")) }
         }, Modifier.fillMaxWidth()) { Text(tr("سياسة الخصوصية", "Privacy Policy")) }
         OutlinedButton(logout, Modifier.fillMaxWidth()) { Text(tr("تسجيل الخروج", "Log out")) }
+        DeleteAccountButton(logout)
+        val dev = deviceId(ctx)
+        if (dev.isNotBlank()) Text(
+            tr("معرّف الجهاز: ", "Device ID: ") + dev, color = Pal.soft.copy(alpha = 0.4f), fontSize = 11.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp)
+        )
     }
+}
+
+/** Shows the saved phone number (masked) or lets an older account add one (needed for password recovery). */
+@Composable fun PhoneCard(me: JSONObject?) {
+    val scope = rememberCoroutineScope()
+    val saved = me?.str("phone_mask") ?: ""
+    var added by remember { mutableStateOf(false) }
+    var ph by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    GlassCard {
+        SectionTitle(tr("رقم الهاتف", "Phone number"))
+        if (saved.isNotBlank() || added) {
+            Text(if (saved.isNotBlank()) saved else tr("تم حفظ الرقم", "Saved"), color = Pal.text, fontWeight = FontWeight.Bold)
+            Text(tr("يُستخدم لاستعادة كلمة المرور", "Used to recover your password"), color = Pal.soft, fontSize = 12.sp)
+        } else {
+            Text(tr("أضف رقم هاتفك لتتمكن من استعادة كلمة المرور", "Add your phone number so you can recover your password"), color = Pal.soft, fontSize = 13.sp)
+            OutlinedTextField(ph, { ph = it }, label = { Text(tr("رقم الهاتف", "Phone number")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            OutlinedTextField(pw, { pw = it }, label = { Text(tr("كلمة المرور الحالية", "Current password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Spacer(Modifier.height(12.dp))
+            GradButton(tr("حفظ الرقم", "Save number"), enabled = !busy) {
+                scope.launch {
+                    busy = true
+                    try { Api.call("POST", "/me/phone", JSONObject().put("phone", ph.trim()).put("password", pw)); added = true; Toast.ok(tr("تم حفظ رقم الهاتف", "Phone number saved")) }
+                    catch (e: Exception) { Toast.err(errText(e)) } finally { busy = false }
+                }
+            }
+        }
+    }
+}
+
+@Composable fun DeleteAccountButton(logout: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var pw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    OutlinedButton({ pw = ""; open = true }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5C70))) { Text(tr("حذف حسابي", "Delete my account")) }
+    if (open) AlertDialog(
+        onDismissRequest = { if (!busy) open = false }, containerColor = Pal.dialog,
+        title = { Text(tr("حذف الحساب نهائياً", "Delete account permanently"), color = Pal.text) },
+        text = {
+            Column {
+                Text(tr("سيتم حذف بياناتك الشخصية وستفقد نقاطك نهائياً، ولا يمكن التراجع. أدخل كلمة المرور للتأكيد.", "Your personal data will be erased and your points lost permanently. This cannot be undone. Enter your password to confirm."), color = Pal.soft)
+                OutlinedTextField(pw, { pw = it }, label = { Text(tr("كلمة المرور", "Password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && pw.isNotBlank(), onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        Api.call("POST", "/me/delete", JSONObject().put("password", pw))
+                        open = false; Session.save(ctx, null); logout(); Toast.ok(tr("تم حذف حسابك", "Your account was deleted"))
+                    } catch (e: Exception) { Toast.err(errText(e)) } finally { busy = false }
+                }
+            }) { Text(tr("حذف", "Delete")) }
+        },
+        dismissButton = { TextButton({ open = false }) { Text(tr("إلغاء", "Cancel")) } }
+    )
 }
 
 @Composable fun TermsScreen(back: () -> Unit) {

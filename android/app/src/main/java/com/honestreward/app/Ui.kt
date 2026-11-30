@@ -37,6 +37,10 @@ import org.json.JSONObject
 val RED = Color(0xFFD62839)
 fun JSONArray.list(): List<JSONObject> = List(length()) { getJSONObject(it) }
 fun JSONObject.num(k: String) = optString(k, "0").toLongOrNull() ?: 0L
+/** String value, or "" when the key is missing or JSON null (optString would return the text "null"). */
+fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
+/** Stable per-device id (used by the server to allow one account per device). */
+fun deviceId(ctx: Context): String = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
 
 class Msg(val text: String, val err: Boolean, val restart: Boolean = false)
 object Toast {
@@ -122,6 +126,12 @@ fun errText(e: Throwable): String {
             "too many attempts, try later" -> tr("محاولات كثيرة، حاول لاحقاً", "Too many attempts, try later")
             "package unavailable" -> tr("هذه الباقة غير متاحة", "This package is unavailable")
             "bad code" -> tr("رمز الإدارة غير صحيح", "Wrong admin code")
+            "device taken" -> tr("هذا الجهاز مسجل بحساب مسبق، لا يمكن إنشاء حساب آخر عليه", "This device is already registered with an account")
+            "phone taken" -> tr("رقم الهاتف مستخدم في حساب آخر", "This phone number is used by another account")
+            "invalid phone" -> tr("رقم هاتف غير صالح", "Invalid phone number")
+            "device required" -> tr("تعذر تحديد الجهاز", "Could not identify this device")
+            "recovery failed" -> tr("البريد الإلكتروني أو رقم الهاتف غير مطابق لأي حساب", "The email or phone number does not match any account")
+            "open orders" -> tr("لديك طلبات قيد التنفيذ، انتظر اكتمالها قبل حذف الحساب", "You have open orders, wait until they finish before deleting your account")
             "wheel not ready" -> tr("العجلة غير جاهزة بعد، عد لاحقاً", "The wheel is not ready yet, come back later")
             "wheel unavailable" -> tr("العجلة غير متاحة حالياً", "The wheel is unavailable right now")
             "login again" -> tr("انتهت المهلة، سجّل الدخول من جديد", "Timed out, please log in again")
