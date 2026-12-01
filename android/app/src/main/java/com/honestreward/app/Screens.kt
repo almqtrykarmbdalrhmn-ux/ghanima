@@ -171,9 +171,9 @@ const val SUPPORT_EMAIL = "almqtrykarmbdalrhmn@gmail.com"
                 }
             }
             if (busy) { Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GhanimaLoader(84.dp) } }
-            if (reg) TextButton({ terms = true }) { Text(tr("بإنشاء الحساب توافق على الشروط والقواعد", "By signing up you accept the terms and rules"), fontSize = 12.sp) }
-            if (!reg) TextButton({ rec = true }) { Text(tr("نسيت كلمة المرور؟", "Forgot your password?")) }
-            TextButton({ reg = !reg }) { Text(if (reg) tr("لدي حساب بالفعل", "I already have an account") else tr("إنشاء حساب جديد", "Create a new account")) }
+            if (reg) TextButton({ terms = true }) { Text(tr("بإنشاء الحساب توافق على الشروط والقواعد", "By signing up you accept the terms and rules"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Pal.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+            if (!reg) TextButton({ rec = true }) { Text(tr("نسيت كلمة المرور؟", "Forgot your password?"), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Pal.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+            TextButton({ reg = !reg }) { Text(if (reg) tr("لدي حساب بالفعل", "I already have an account") else tr("إنشاء حساب جديد", "Create a new account"), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Pal.text) }
         }
     }
 }
