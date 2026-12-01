@@ -47,45 +47,35 @@ import androidx.compose.ui.unit.dp
 @Composable fun GeoBackground() {
     if (Pal.dark && Pal.themeId == "ghanima") {
         Image(painterResource(R.drawable.ghanima_bg), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    } else if (Pal.themeId == "ghanima") {
-        // Ghanima's own look: soft concentric rings, glowing bubbles and small stars (no triangles or squares).
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val a = 0.14f
-            fun glow(c: Color, r: Float, o: Offset) = drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a * 1.6f), c.copy(alpha = 0f)), o, r), r, o)
-            glow(PURPLE, 190.dp.toPx(), Offset(w * 0.95f, h * 0.06f))
-            glow(CYAN, 150.dp.toPx(), Offset(w * 0.02f, h * 0.38f))
-            glow(MAROON, 170.dp.toPx(), Offset(w * 0.08f, h * 0.95f))
-            glow(BLUE, 130.dp.toPx(), Offset(w * 0.95f, h * 0.72f))
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val a = if (Pal.dark) 0.16f else 0.12f
+        drawCircle(PURPLE.copy(alpha = a), 130.dp.toPx(), Offset(w * 0.92f, h * 0.10f))
+        drawCircle(CYAN.copy(alpha = a), 80.dp.toPx(), Offset(w * 0.05f, h * 0.28f))
+        drawCircle(MAROON.copy(alpha = a), 110.dp.toPx(), Offset(w * 0.10f, h * 0.92f))
+        drawCircle(BLUE.copy(alpha = a * 0.8f), 60.dp.toPx(), Offset(w * 0.88f, h * 0.70f))
+        rotate(25f, Offset(w * 0.75f, h * 0.45f)) {
+            drawRoundRect(BLUE.copy(alpha = a), Offset(w * 0.62f, h * 0.38f), Size(w * 0.28f, w * 0.28f), CornerRadius(26.dp.toPx()))
+        }
+        rotate(-18f, Offset(w * 0.2f, h * 0.55f)) {
+            drawRoundRect(MAROON.copy(alpha = a), Offset(w * 0.08f, h * 0.48f), Size(w * 0.24f, w * 0.24f), CornerRadius(22.dp.toPx()))
+        }
+        val t1 = Path().apply { moveTo(w * 0.5f, h * 0.05f); lineTo(w * 0.7f, h * 0.17f); lineTo(w * 0.35f, h * 0.20f); close() }
+        drawPath(t1, CYAN.copy(alpha = a))
+        val t2 = Path().apply { moveTo(w * 0.55f, h * 0.86f); lineTo(w * 0.85f, h * 0.95f); lineTo(w * 0.45f, h * 0.98f); close() }
+        drawPath(t2, PURPLE.copy(alpha = a))
+        if (Pal.themeId == "ghanima") {
+            // Ghanima extras on top of the shared shapes: thin rings, dots and small stars.
+            val dots = listOf(0.2f to 0.12f, 0.45f to 0.07f, 0.78f to 0.30f, 0.12f to 0.50f, 0.88f to 0.55f, 0.35f to 0.80f, 0.62f to 0.92f, 0.93f to 0.88f)
             for (i in 1..4) drawCircle(PURPLE.copy(alpha = a * (1.3f - i * 0.2f)), (40 + i * 34).dp.toPx(), Offset(w * 0.92f, h * 0.08f), style = Stroke(1.6.dp.toPx()))
             for (i in 1..3) drawCircle(CYAN.copy(alpha = a * (1.3f - i * 0.25f)), (36 + i * 30).dp.toPx(), Offset(w * 0.05f, h * 0.88f), style = Stroke(1.6.dp.toPx()))
-            val dots = listOf(0.2f to 0.12f, 0.45f to 0.07f, 0.78f to 0.30f, 0.12f to 0.50f, 0.88f to 0.55f, 0.35f to 0.80f, 0.62f to 0.92f, 0.93f to 0.88f)
             dots.forEachIndexed { i, p -> drawCircle((if (i % 2 == 0) CYAN else PURPLE).copy(alpha = a * 1.8f), (3 + i % 3 * 2).dp.toPx(), Offset(w * p.first, h * p.second)) }
             sparkle(Offset(w * 0.30f, h * 0.33f), 9.dp.toPx(), CYAN.copy(alpha = a * 2.4f))
             sparkle(Offset(w * 0.82f, h * 0.42f), 11.dp.toPx(), PURPLE.copy(alpha = a * 2.4f))
             sparkle(Offset(w * 0.18f, h * 0.70f), 8.dp.toPx(), BLUE.copy(alpha = a * 2.4f))
             sparkle(Offset(w * 0.70f, h * 0.78f), 10.dp.toPx(), CYAN.copy(alpha = a * 2.4f))
-        }
-    } else {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val a = if (Pal.dark) 0.16f else 0.12f
-            drawCircle(PURPLE.copy(alpha = a), 130.dp.toPx(), Offset(w * 0.92f, h * 0.10f))
-            drawCircle(CYAN.copy(alpha = a), 80.dp.toPx(), Offset(w * 0.05f, h * 0.28f))
-            drawCircle(MAROON.copy(alpha = a), 110.dp.toPx(), Offset(w * 0.10f, h * 0.92f))
-            drawCircle(BLUE.copy(alpha = a * 0.8f), 60.dp.toPx(), Offset(w * 0.88f, h * 0.70f))
-            rotate(25f, Offset(w * 0.75f, h * 0.45f)) {
-                drawRoundRect(BLUE.copy(alpha = a), Offset(w * 0.62f, h * 0.38f), Size(w * 0.28f, w * 0.28f), CornerRadius(26.dp.toPx()))
-            }
-            rotate(-18f, Offset(w * 0.2f, h * 0.55f)) {
-                drawRoundRect(MAROON.copy(alpha = a), Offset(w * 0.08f, h * 0.48f), Size(w * 0.24f, w * 0.24f), CornerRadius(22.dp.toPx()))
-            }
-            val t1 = Path().apply { moveTo(w * 0.5f, h * 0.05f); lineTo(w * 0.7f, h * 0.17f); lineTo(w * 0.35f, h * 0.20f); close() }
-            drawPath(t1, CYAN.copy(alpha = a))
-            val t2 = Path().apply { moveTo(w * 0.55f, h * 0.86f); lineTo(w * 0.85f, h * 0.95f); lineTo(w * 0.45f, h * 0.98f); close() }
-            drawPath(t2, PURPLE.copy(alpha = a))
         }
     }
 }
