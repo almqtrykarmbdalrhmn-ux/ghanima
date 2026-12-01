@@ -505,6 +505,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("hr", 0) }
+    val rewardScope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main) }
     val nextKey = "ad_next_at_" + (me?.optString("id") ?: "")
     var st by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -549,13 +550,17 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                                 // The ad was watched to the end: the countdown starts at once. Points are NEVER added by the app:
                                 // the server adds them after Google's signed callback; we only check for the new balance quietly.
                                 setNext(System.currentTimeMillis() + total * 1000L)
-                                scope.launch {
-                                    // Testing aid: the server only accepts this while ALLOW_TEST_CREDIT=true; otherwise it refuses and we ignore it.
-                                    try { Api.obj("POST", "/ads/test-reward", JSONObject()) } catch (e: Exception) { }
-                                    for (i in 1..60) {
-                                        delay(if (i < 10) 1000L else 3000L)
-                                        try { if (Api.obj("GET", "/me").num("balance") > before) { refresh(); loadStatus(); reward = tr("تمت إضافة 10 نقاط", "+10 points added"); break } } catch (e: Exception) { }
+                                // Own scope: the check keeps running even if the user leaves this screen while the countdown runs.
+                                rewardScope.launch {
+                                    val added = tr("تمت إضافة 10 نقاط", "+10 points added")
+                                    // Testing aid: accepted by the server only while ALLOW_TEST_CREDIT=true (then the points are there at once).
+                                    var done = try { Api.obj("POST", "/ads/test-reward", JSONObject()); true } catch (e: Exception) { false }
+                                    if (!done) for (i in 1..120) {
+                                        // Normal mode: wait for Google's signed confirmation to reach the server (checked twice a second at first).
+                                        delay(if (i < 20) 500L else 3000L)
+                                        try { if (Api.obj("GET", "/me").num("balance") > before) { done = true; break } } catch (e: Exception) { }
                                     }
+                                    if (done) { refresh(); loadStatus(); reward = added }
                                 }
                             }
                         }
