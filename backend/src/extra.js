@@ -61,6 +61,17 @@ export default async function extra({ app, db, auth, tx, audit, err, wrap, bcryp
     }).catch(e => { throw e.code === '23505' ? err(409, 'duplicate') : e; });
     console.log('ssv: credited 10 points to', user_id);
     s.sendStatus(200); }));
+  // TESTING ONLY: AdMob may not send the signed callback for test ads. While the Railway variable ALLOW_TEST_CREDIT is "true",
+  // the app may ask for the 10 points itself (same interval and daily limit). With the variable unset/false (the default) this is refused.
+  app.post('/ads/test-reward', auth(), wrap(async (q, s) => {
+    if (process.env.ALLOW_TEST_CREDIT !== 'true') throw err(403, 'disabled');
+    await tx(async c => { const st = await cfg(c); if (st.ads_enabled !== 'true') throw err(503, 'ads disabled');
+      if (!(await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [q.user.id])).rows[0]) throw err(404, 'unknown user');
+      const r = (await c.query(`SELECT count(*) FILTER (WHERE created_at>=date_trunc('day',now())) AS n, EXTRACT(EPOCH FROM (now()-max(created_at))) AS ago FROM ledger WHERE user_id=$1 AND kind='ad_reward'`, [q.user.id])).rows[0];
+      if (+r.n >= +st.daily_ad_limit) throw err(429, 'daily limit');
+      if (r.ago != null && +r.ago < (+st.ad_interval_seconds || 0) - 5) throw err(429, 'too soon');
+      await c.query(`INSERT INTO ledger(user_id,kind,amount,ref) VALUES($1,'ad_reward',10,$2)`, [q.user.id, 'test:' + crypto.randomUUID()]); });
+    console.log('TEST credit (ALLOW_TEST_CREDIT=true) to', q.user.id); s.json({ ok: true }); }));
   // ---- Daily lucky wheel. The server alone picks the prize and enforces the 24h cooldown (the phone's clock is never used). ----
   let wheelOk = false;
   try {

@@ -549,6 +549,8 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                                 // the server adds them after Google's signed callback; we only check for the new balance quietly.
                                 setNext(System.currentTimeMillis() + total * 1000L)
                                 scope.launch {
+                                    // Testing aid: the server only accepts this while ALLOW_TEST_CREDIT=true; otherwise it refuses and we ignore it.
+                                    try { Api.obj("POST", "/ads/test-reward", JSONObject()) } catch (e: Exception) { }
                                     for (i in 1..60) {
                                         delay(if (i < 10) 1000L else 3000L)
                                         try { if (Api.obj("GET", "/me").num("balance") > before) { refresh(); loadStatus(); note = tr("تمت إضافة 10 نقاط", "+10 points added"); break } } catch (e: Exception) { }
