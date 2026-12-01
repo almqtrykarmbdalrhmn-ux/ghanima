@@ -509,6 +509,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
     var st by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var reward by remember { mutableStateOf<String?>(null) }
     // End time of the countdown, saved on the phone so it keeps running when the user leaves the screen or the app (the server enforces the same gap).
     var nextAt by remember { mutableStateOf(prefs.getLong(nextKey, 0L)) }
     var wait by remember { mutableStateOf(0) }
@@ -537,7 +538,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
             s0.optInt("today") >= s0.optInt("limit") -> note = tr("وصلت إلى الحد اليومي من الإعلانات", "You reached today's ad limit")
             wait > 0 -> note = tr("انتظر قليلاً قبل الإعلان التالي", "Wait a moment before the next ad")
             else -> {
-                note = null; loading = true
+                note = null; reward = null; loading = true
                 RewardedAd.load(ctx, BuildConfig.ADMOB_REWARDED_UNIT, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {
                         ad.setServerSideVerificationOptions(ServerSideVerificationOptions.Builder().setUserId(me?.optString("id") ?: "").build())
@@ -553,7 +554,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                                     try { Api.obj("POST", "/ads/test-reward", JSONObject()) } catch (e: Exception) { }
                                     for (i in 1..60) {
                                         delay(if (i < 10) 1000L else 3000L)
-                                        try { if (Api.obj("GET", "/me").num("balance") > before) { refresh(); loadStatus(); note = tr("تمت إضافة 10 نقاط", "+10 points added"); break } } catch (e: Exception) { }
+                                        try { if (Api.obj("GET", "/me").num("balance") > before) { refresh(); loadStatus(); reward = tr("تمت إضافة 10 نقاط", "+10 points added"); break } } catch (e: Exception) { }
                                     }
                                 }
                             }
@@ -569,6 +570,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            reward?.let { Text(it, color = Color(0xFF22C55E), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp)) }
             GlassCard(Modifier.width(220.dp)) {
                 Text(tr("إعلانات اليوم", "Today's ads"), color = Pal.soft, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Text("${st?.optInt("today") ?: 0}/${st?.optInt("limit") ?: 200}", color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
