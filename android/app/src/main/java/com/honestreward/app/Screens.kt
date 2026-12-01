@@ -538,7 +538,7 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                                     }
                                     overlay = null
                                     if (ok) { refresh(); loadStatus(); note = tr("تمت إضافة 10 نقاط", "+10 points added") }
-                                    else note = tr("لم يصل التأكيد بعد، سيُضاف الرصيد عند وصوله", "Confirmation not received yet; points will be added when it arrives")
+                                    else { loadStatus(); note = tr("لم يتم التأكيد بعد، سيُضاف الرصيد عند وصوله", "Not confirmed yet; the points will be added when it arrives") }
                                 }
                             }
                         }
@@ -557,27 +557,34 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                 Text(tr("إعلانات اليوم", "Today's ads"), color = Pal.soft, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Text("${st?.optInt("today") ?: 0}/${st?.optInt("limit") ?: 200}", color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(30.dp))
-            if (wait > 0) {
-                val total = (st?.optInt("interval") ?: 60).coerceAtLeast(1)
-                Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(progress = { wait / total.toFloat() }, modifier = Modifier.fillMaxSize(), strokeWidth = 14.dp, color = PURPLE, trackColor = PURPLE.copy(alpha = 0.15f))
+            Spacer(Modifier.height(14.dp))
+            val busy = overlay != null
+            val locked = busy || wait > 0
+            // Above the button: the branded loader while the ad is prepared / the reward is confirmed, or the countdown.
+            Box(Modifier.height(124.dp), contentAlignment = Alignment.Center) {
+                if (busy) GhanimaLoader(100.dp)
+                else if (wait > 0) {
+                    val total = (st?.optInt("interval") ?: 60).coerceAtLeast(1)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$wait", color = Pal.text, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(tr("ثانية للإعلان التالي", "s until the next ad"), color = Pal.soft, fontSize = 12.sp)
+                        Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(progress = { wait / total.toFloat() }, modifier = Modifier.fillMaxSize(), strokeWidth = 8.dp, color = PURPLE, trackColor = PURPLE.copy(alpha = 0.15f))
+                            Text("$wait", color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Text(tr("ثانية للإعلان التالي", "s until the next ad"), color = Pal.soft, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
-            } else Box(
-                Modifier.size(190.dp).clip(CircleShape).background(Brush.linearGradient(BRAND), CircleShape)
-                    .clickable(enabled = overlay == null) { start() },
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.size(170.dp).graphicsLayer { alpha = if (locked) 0.4f else 1f }.clip(CircleShape).background(Brush.linearGradient(BRAND), CircleShape)
+                    .clickable(enabled = !locked) { start() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(100.dp)) }
+            ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(90.dp)) }
             Spacer(Modifier.height(18.dp))
             Text(tr("10 نقاط لكل إعلان", "10 points per ad"), color = Pal.text, fontWeight = FontWeight.Bold)
             note?.let { Text(it, color = PURPLE, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)) }
         }
         IconButton(back, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Pal.text) }
-        overlay?.let { WaitOverlay(it, progress) }
     }
 }
 
