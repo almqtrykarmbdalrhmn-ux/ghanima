@@ -504,14 +504,32 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
 @Composable fun Earn(me: JSONObject?, refresh: suspend () -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { ctx.getSharedPreferences("hr", 0) }
+    val nextKey = "ad_next_at_" + (me?.optString("id") ?: "")
     var st by remember { mutableStateOf<JSONObject?>(null) }
-    var overlay by remember { mutableStateOf<String?>(null) }
-    var progress by remember { mutableStateOf(0f) }
+    var loading by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    // End time of the countdown, saved on the phone so it keeps running when the user leaves the screen or the app (the server enforces the same gap).
+    var nextAt by remember { mutableStateOf(prefs.getLong(nextKey, 0L)) }
     var wait by remember { mutableStateOf(0) }
-    suspend fun loadStatus() { try { st = Api.obj("GET", "/ads/status") } catch (e: Exception) { Toast.err(errText(e)) } }
+    val total = ((st?.optInt("interval") ?: 60).coerceAtLeast(60))
+    fun setNext(ms: Long) { nextAt = ms; prefs.edit().putLong(nextKey, ms).apply() }
+    suspend fun loadStatus() {
+        try {
+            val o = Api.obj("GET", "/ads/status"); st = o
+            val w = o.optInt("wait")
+            if (w > 0 && System.currentTimeMillis() + w * 1000L > nextAt) setNext(System.currentTimeMillis() + w * 1000L)
+        } catch (e: Exception) { Toast.err(errText(e)) }
+    }
     LaunchedEffect(Unit) { loadStatus() }
-    LaunchedEffect(st) { var w = st?.optInt("wait") ?: 0; wait = w; while (w > 0) { delay(1000); w -= 1; wait = w } }
+    LaunchedEffect(nextAt) {
+        while (true) {
+            val w = ((nextAt - System.currentTimeMillis() + 999) / 1000).toInt().coerceIn(0, total)
+            wait = w
+            if (w <= 0) break
+            delay(250)
+        }
+    }
     fun start() {
         val s0 = st ?: return
         when {
@@ -519,32 +537,28 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
             s0.optInt("today") >= s0.optInt("limit") -> note = tr("وصلت إلى الحد اليومي من الإعلانات", "You reached today's ad limit")
             wait > 0 -> note = tr("انتظر قليلاً قبل الإعلان التالي", "Wait a moment before the next ad")
             else -> {
-                note = null; progress = 0f; overlay = tr("جارٍ تجهيز الإعلان…", "Preparing the ad…")
+                note = null; loading = true
                 RewardedAd.load(ctx, BuildConfig.ADMOB_REWARDED_UNIT, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {
                         ad.setServerSideVerificationOptions(ServerSideVerificationOptions.Builder().setUserId(me?.optString("id") ?: "").build())
                         scope.launch {
                             val before = runCatching { Api.obj("GET", "/me").num("balance") }.getOrDefault(me?.num("balance") ?: 0L)
-                            overlay = null
+                            loading = false
                             ad.show(ctx as Activity) { _ ->
+                                // The ad was watched to the end: the countdown starts at once. Points are NEVER added by the app:
+                                // the server adds them after Google's signed callback; we only check for the new balance quietly.
+                                setNext(System.currentTimeMillis() + total * 1000L)
                                 scope.launch {
-                                    // Points are NEVER added by the app: the server adds them after Google's signed callback. We only poll.
-                                    // Quiet wait (loader only, no message); checks every second for up to ~45 s.
-                                    overlay = ""
-                                    var ok = false
-                                    for (i in 1..45) {
-                                        delay(1000)
-                                        try { if (Api.obj("GET", "/me").num("balance") > before) { ok = true; break } } catch (e: Exception) { }
+                                    for (i in 1..60) {
+                                        delay(if (i < 10) 1000L else 3000L)
+                                        try { if (Api.obj("GET", "/me").num("balance") > before) { refresh(); loadStatus(); note = tr("تمت إضافة 10 نقاط", "+10 points added"); break } } catch (e: Exception) { }
                                     }
-                                    overlay = null
-                                    refresh(); loadStatus()
-                                    if (ok) note = tr("تمت إضافة 10 نقاط", "+10 points added")
                                 }
                             }
                         }
                     }
                     override fun onAdFailedToLoad(e: LoadAdError) {
-                        overlay = null
+                        loading = false
                         note = tr("لديك مكافأة سابقة، حاول لاحقاً بعد بضع دقائق أو ساعات", "You already have a previous reward, try again in a few minutes or hours") + "\n[AdMob " + e.code + ": " + e.message + "]"
                     }
                 })
@@ -557,29 +571,24 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                 Text(tr("إعلانات اليوم", "Today's ads"), color = Pal.soft, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Text("${st?.optInt("today") ?: 0}/${st?.optInt("limit") ?: 200}", color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(14.dp))
-            val busy = overlay != null
-            val locked = busy || wait > 0
-            // Above the button: the branded loader while the ad is prepared / the reward is confirmed, or the countdown.
-            Box(Modifier.height(124.dp), contentAlignment = Alignment.Center) {
-                if (busy) GhanimaLoader(100.dp)
+            Spacer(Modifier.height(30.dp))
+            val locked = loading || wait > 0
+            // The big round button holds everything: play icon, the branded loader while the ad is prepared, or the countdown.
+            Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = if (locked) 0.55f else 1f }.clip(CircleShape).background(Brush.linearGradient(BRAND), CircleShape)
+                        .clickable(enabled = !locked) { start() },
+                    contentAlignment = Alignment.Center
+                ) { if (!locked) Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(110.dp)) }
+                if (loading) GhanimaLoader(150.dp)
                 else if (wait > 0) {
-                    val total = (st?.optInt("interval") ?: 60).coerceAtLeast(1)
+                    CircularProgressIndicator(progress = { wait / total.toFloat() }, modifier = Modifier.size(206.dp), strokeWidth = 8.dp, color = Color.White, trackColor = Color.White.copy(alpha = 0.22f))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(progress = { wait / total.toFloat() }, modifier = Modifier.fillMaxSize(), strokeWidth = 8.dp, color = PURPLE, trackColor = PURPLE.copy(alpha = 0.15f))
-                            Text("$wait", color = Pal.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                        Text(tr("ثانية للإعلان التالي", "s until the next ad"), color = Pal.soft, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text("$wait", color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(tr("ثانية للإعلان التالي", "s until the next ad"), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier.size(170.dp).graphicsLayer { alpha = if (locked) 0.4f else 1f }.clip(CircleShape).background(Brush.linearGradient(BRAND), CircleShape)
-                    .clickable(enabled = !locked) { start() },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(90.dp)) }
             Spacer(Modifier.height(18.dp))
             Text(tr("10 نقاط لكل إعلان", "10 points per ad"), color = Pal.text, fontWeight = FontWeight.Bold)
             note?.let { Text(it, color = PURPLE, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)) }
