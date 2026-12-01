@@ -529,16 +529,16 @@ fun fmtWait(sec: Int): String = String.format(java.util.Locale.US, "%02d:%02d:%0
                             ad.show(ctx as Activity) { _ ->
                                 scope.launch {
                                     // Points are NEVER added by the app: the server adds them after Google's signed callback. We only poll.
-                                    overlay = tr("جارٍ تأكيد المكافأة…", "Confirming your reward…")
+                                    // Quiet wait (loader only, no message); checks every second for up to ~45 s.
+                                    overlay = ""
                                     var ok = false
-                                    for (i in 1..20) {
-                                        progress = i / 20f
-                                        delay(1500)
+                                    for (i in 1..45) {
+                                        delay(1000)
                                         try { if (Api.obj("GET", "/me").num("balance") > before) { ok = true; break } } catch (e: Exception) { }
                                     }
                                     overlay = null
-                                    if (ok) { refresh(); loadStatus(); note = tr("تمت إضافة 10 نقاط", "+10 points added") }
-                                    else { loadStatus(); note = tr("لم يتم التأكيد بعد، سيُضاف الرصيد عند وصوله", "Not confirmed yet; the points will be added when it arrives") }
+                                    refresh(); loadStatus()
+                                    if (ok) note = tr("تمت إضافة 10 نقاط", "+10 points added")
                                 }
                             }
                         }
