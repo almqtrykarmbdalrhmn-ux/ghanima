@@ -43,9 +43,11 @@ export default async function extra({ app, db, auth, tx, audit, err, wrap, bcryp
   // AdMob SSV callback (GET from Google). Always grants exactly 10 points; reward_amount from the callback is ignored.
   app.get('/ads/callback', wrap(async (q, s) => {
     const raw = q.originalUrl.split('?')[1] || ''; let ok = false;
+    console.log('ssv: callback received', raw.slice(0, 160));
     try { ok = await verifySsv(raw); } catch (e) { console.error('ssv key error:', e.message); }
     if (!ok) { console.warn('ssv rejected (bad signature):', raw.slice(0, 500)); throw err(403, 'bad signature'); }
     const { user_id, transaction_id, ad_unit } = q.query;
+    console.log('ssv: signature OK, ad_unit=' + ad_unit + ', allowed=' + adUnits().join('|'));
     if (!adUnits().includes(String(ad_unit))) { console.warn('ssv ack without credit (other ad unit, e.g. AdMob test ping):', ad_unit); return s.sendStatus(200); } // validly signed by Google, but not our unit: acknowledge, never credit
     if (!/^[0-9a-f-]{36}$/.test(user_id || '') || !/^[0-9a-f]{8,64}$/.test(transaction_id || '')) throw err(400, 'bad params');
     if (deleted.has(user_id)) { console.warn('ssv ack without credit (deleted account)'); return s.sendStatus(200); }
@@ -57,6 +59,7 @@ export default async function extra({ app, db, auth, tx, audit, err, wrap, bcryp
       if (+n >= +(await cfg(c)).daily_ad_limit) throw err(429, 'daily limit');
       await c.query(`INSERT INTO ledger(user_id,kind,amount,ref) VALUES($1,'ad_reward',10,$2)`, [user_id, 'ad:' + transaction_id]); // UNIQUE ref blocks duplicates
     }).catch(e => { throw e.code === '23505' ? err(409, 'duplicate') : e; });
+    console.log('ssv: credited 10 points to', user_id);
     s.sendStatus(200); }));
   // ---- Daily lucky wheel. The server alone picks the prize and enforces the 24h cooldown (the phone's clock is never used). ----
   let wheelOk = false;
